@@ -26,9 +26,9 @@ The Docker container serves the PWA and reads `VITE_SUPABASE_URL` / `VITE_SUPABA
 ### Option A: Hosted Supabase Project
 1. Apply all migrations in `supabase/migrations/` (via `npx supabase link --project-ref <ref> && npx supabase db push` or by running the `.sql` files in order in the Supabase SQL Editor).
 2. *(Optional demo data)* Run `supabase/seed.sql` in the SQL Editor (creates `demo@bolokhata.in` / `DemoUser123!`).
-3. Upload Edge Function secrets (never put these in `VITE_*` frontend variables):
+3. Upload Edge Function secrets (never put these in `VITE_*` frontend variables — `extract-entry` uses `ANTHROPIC_API_KEY` when set, or falls back to `OPENAI_API_KEY`):
    ```bash
-   npx supabase secrets set OPENAI_API_KEY=sk-... ANTHROPIC_API_KEY=sk-ant-...
+   npx supabase secrets set OPENAI_API_KEY=sk-...
    ```
 4. Deploy Edge Functions:
    ```bash

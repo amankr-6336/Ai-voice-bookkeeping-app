@@ -204,4 +204,81 @@ describe('extract-entry Edge Function handler', () => {
     expect(capturedKey).toBe('sk-ant-secret');
     expect(capturedPayload.temperature).toBe(0);
   });
+
+  it('falls back to OpenAI Chat Completions when only OPENAI_API_KEY is configured', async () => {
+    const req = new Request('http://localhost/extract-entry', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer user-jwt',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        shop_id: 'shop-1',
+        transcript: 'दो किलो चावल नकद',
+      }),
+    });
+
+    let capturedUrl = '';
+    let capturedAuth = '';
+    let capturedPayload: Record<string, unknown> = {};
+
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      capturedUrl = String(url);
+      capturedAuth = (init?.headers as Record<string, string>).Authorization ?? '';
+      capturedPayload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  intent: 'sale',
+                  customer_name: null,
+                  items: [
+                    {
+                      name: 'Chawal',
+                      quantity: 2,
+                      unit: 'kg',
+                      price_override: null,
+                      cost_price: 40,
+                      selling_price: 48,
+                    },
+                  ],
+                  amount: 96,
+                  payment_method: 'cash',
+                  query_type: null,
+                  confidence: 0.92,
+                  needs_clarification: null,
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const res = await handleExtractRequest(req, {
+      openAiApiKey: 'sk-openai-only',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      authenticateAndLoadShopContext: async () => ({
+        authorized: true,
+        items: DEMO_ITEMS,
+        customers: DEMO_CUSTOMERS,
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      extraction: { intent: string; amount: number };
+      model: string;
+    };
+    expect(body.extraction.intent).toBe('sale');
+    expect(body.extraction.amount).toBe(96);
+    expect(body.model).toBe('gpt-4o-mini');
+    expect(capturedUrl).toBe('https://api.openai.com/v1/chat/completions');
+    expect(capturedAuth).toBe('Bearer sk-openai-only');
+    expect(capturedPayload.model).toBe('gpt-4o-mini');
+  });
 });

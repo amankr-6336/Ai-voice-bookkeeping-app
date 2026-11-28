@@ -51,8 +51,10 @@ export interface ShopCustomerContext {
 }
 
 export interface ExtractRequestDeps {
-  anthropicApiKey: string | undefined;
+  anthropicApiKey?: string;
   anthropicModel?: string;
+  openAiApiKey?: string;
+  openAiModel?: string;
   fetchImpl?: typeof fetch;
   authenticateAndLoadShopContext: (
     authHeader: string | null,
@@ -325,8 +327,11 @@ export async function handleExtractRequest(
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  if (!deps.anthropicApiKey) {
-    return jsonResponse({ error: 'Server missing ANTHROPIC_API_KEY secret' }, 500);
+  if (!deps.anthropicApiKey && !deps.openAiApiKey) {
+    return jsonResponse(
+      { error: 'Server missing ANTHROPIC_API_KEY or OPENAI_API_KEY secret' },
+      500,
+    );
   }
 
   const authHeader = req.headers.get('Authorization');
@@ -369,45 +374,88 @@ export async function handleExtractRequest(
     );
   }
 
-  const model = deps.anthropicModel ?? 'claude-sonnet-4-20250514';
   const systemPrompt = buildExtractionSystemPrompt(context.items, context.customers);
   const userMessage = buildExtractionUserMessage(transcript, previousExtraction);
-
   const fetchFn = deps.fetchImpl ?? fetch;
-  const claudeResponse = await fetchFn('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': deps.anthropicApiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 1024,
-      temperature: 0,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userMessage }],
-    }),
-  });
 
-  if (!claudeResponse.ok) {
-    const errText = await claudeResponse.text();
-    return jsonResponse(
-      {
-        error: 'Claude extraction failed',
-        details: errText.slice(0, 300),
+  let model = '';
+  let textBlock = '';
+
+  if (deps.anthropicApiKey) {
+    model = deps.anthropicModel ?? 'claude-sonnet-4-20250514';
+    const claudeResponse = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': deps.anthropicApiKey,
+        'anthropic-version': '2023-06-01',
       },
-      502,
-    );
-  }
+      body: JSON.stringify({
+        model,
+        max_tokens: 1024,
+        temperature: 0,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userMessage }],
+      }),
+    });
 
-  const claudePayload = (await claudeResponse.json()) as {
-    content?: Array<{ type?: string; text?: string }>;
-  };
+    if (!claudeResponse.ok) {
+      const errText = await claudeResponse.text();
+      return jsonResponse(
+        {
+          error: 'Claude extraction failed',
+          details: errText.slice(0, 300),
+        },
+        502,
+      );
+    }
 
-  const textBlock = claudePayload.content?.find((c) => c.type === 'text')?.text ?? '';
-  if (!textBlock) {
-    return jsonResponse({ error: 'Empty response from Claude API' }, 502);
+    const claudePayload = (await claudeResponse.json()) as {
+      content?: Array<{ type?: string; text?: string }>;
+    };
+
+    textBlock = claudePayload.content?.find((c) => c.type === 'text')?.text ?? '';
+    if (!textBlock) {
+      return jsonResponse({ error: 'Empty response from Claude API' }, 502);
+    }
+  } else if (deps.openAiApiKey) {
+    model = deps.openAiModel ?? 'gpt-4o-mini';
+    const openAiResponse = await fetchFn('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${deps.openAiApiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userMessage },
+        ],
+      }),
+    });
+
+    if (!openAiResponse.ok) {
+      const errText = await openAiResponse.text();
+      return jsonResponse(
+        {
+          error: 'OpenAI extraction failed',
+          details: errText.slice(0, 300),
+        },
+        502,
+      );
+    }
+
+    const openAiPayload = (await openAiResponse.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+
+    textBlock = openAiPayload.choices?.[0]?.message?.content ?? '';
+    if (!textBlock) {
+      return jsonResponse({ error: 'Empty response from OpenAI API' }, 502);
+    }
   }
 
   try {
@@ -419,7 +467,7 @@ export async function handleExtractRequest(
   } catch (err) {
     return jsonResponse(
       {
-        error: 'Claude returned invalid extraction JSON',
+        error: 'LLM returned invalid extraction JSON',
         details: err instanceof Error ? err.message : 'Parse error',
       },
       502,

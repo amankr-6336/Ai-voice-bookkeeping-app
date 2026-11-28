@@ -8,12 +8,16 @@ import {
 Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-  const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY') || undefined;
   const anthropicModel = Deno.env.get('ANTHROPIC_MODEL') || undefined;
+  const openAiApiKey = Deno.env.get('OPENAI_API_KEY') || undefined;
+  const openAiModel = Deno.env.get('OPENAI_EXTRACT_MODEL') || undefined;
 
   return handleExtractRequest(req, {
     anthropicApiKey,
     anthropicModel,
+    openAiApiKey,
+    openAiModel,
     authenticateAndLoadShopContext: async (authHeader, shopId) => {
       if (!authHeader) {
         return {

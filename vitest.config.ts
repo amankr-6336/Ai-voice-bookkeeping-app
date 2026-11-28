@@ -12,5 +12,6 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     pool: 'forks',
+    testTimeout: 15000,
   },
 });

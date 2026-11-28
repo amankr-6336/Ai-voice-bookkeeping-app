@@ -44,9 +44,9 @@
   - `VITE_SUPABASE_URL`
   - `VITE_SUPABASE_ANON_KEY`
 - **Supabase Edge Function Secrets (server-only — NEVER prefix with `VITE_`)**:
-  - `OPENAI_API_KEY` (used by `whisper-transcribe`)
-  - `ANTHROPIC_API_KEY` (used by `extract-entry`)
-  - `ANTHROPIC_MODEL` (optional override; defaults to `claude-sonnet-4-20250514`)
+  - `OPENAI_API_KEY` (used by `whisper-transcribe`, and as fallback by `extract-entry` via `gpt-4o-mini` when `ANTHROPIC_API_KEY` is not set)
+  - `ANTHROPIC_API_KEY` (optional primary key for `extract-entry`)
+  - `ANTHROPIC_MODEL` / `OPENAI_EXTRACT_MODEL` (optional model overrides)
 
 ## Known Issues
 - Local Docker daemon is not running in this environment (`//./pipe/docker_engine` unavailable), so live `supabase start` / `supabase db reset` and `supabase functions serve` could not be executed against local containers during this session. Once Docker Desktop is started or a remote Supabase project is linked, run `npx supabase db reset` and set secrets via `npx supabase secrets set OPENAI_API_KEY=... ANTHROPIC_API_KEY=...`.
