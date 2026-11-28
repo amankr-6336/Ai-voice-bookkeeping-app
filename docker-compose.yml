@@ -1,0 +1,25 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    environment:
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://owtovkkgsugbhvnpqrau.supabase.co}
+      VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-sb_publishable_DRS83waUbOH2OGAzww4EEA_JveCCPyA}
+    restart: unless-stopped
+
+  dev:
+    image: node:22-alpine
+    profiles: ["dev"]
+    working_dir: /app
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://owtovkkgsugbhvnpqrau.supabase.co}
+      VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-sb_publishable_DRS83waUbOH2OGAzww4EEA_JveCCPyA}
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
